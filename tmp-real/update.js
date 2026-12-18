@@ -5,7 +5,7 @@ let failed = 0, prefsAfter = {}; const say = (ok, name, more = "") => { if (!ok)
 const log = [];
 https.createServer({ key: fs.readFileSync(certs + "/leaf.key"), cert: fs.readFileSync(certs + "/leaf.pem") }, (req, res) => {
   log.push(req.headers.host + req.url);
-  if (req.headers.host === "api.github.com" && req.url.includes("/repos/saadkamal/opensky/releases")) { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify([{ tag_name: "v0.9.1", draft: false, prerelease: false, assets: fs.readdirSync(files).map((name) => ({ name, state: "uploaded" })) }])); }
+  if (req.headers.host === "api.github.com" && req.url.includes("/repos/saadkamal/opensky/releases")) { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify([{ tag_name: "v0.9.2", draft: false, prerelease: false, assets: fs.readdirSync(files).map((name) => ({ name, state: "uploaded" })) }])); }
   const file = path.join(files, path.basename(new URL(req.url, "https://x").pathname));
   if (!req.url.includes("/releases/") || !fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
   res.setHeader("content-length", fs.statSync(file).size); fs.createReadStream(file).pipe(res);
@@ -31,25 +31,25 @@ const sheet = (bar) => bar(`$("sheet").hidden ? "" : $("sheet").innerText`);
 const until = async (f, ms) => { for (const end = Date.now() + ms; Date.now() < end; ) { const v = await f(); if (v) return v; await wait(400); } return false; };
 (async () => {
   console.log("installed", version());
-  await new Promise((r) => { const q = https.get({ host: "api.github.com", path: "/probe", ca: fs.readFileSync(certs + "/ca.pem") }, (x) => { console.log("probe", x.statusCode, q.socket?.remoteAddress); x.resume(); r(); }); q.on("error", (e) => { console.log("probe failed", e.code, e.message); r(); }); }); say(version().startsWith("0.9.0"), "starts on 0.9.0", version());
+  await new Promise((r) => { const q = https.get({ host: "api.github.com", path: "/probe", ca: fs.readFileSync(certs + "/ca.pem") }, (x) => { console.log("probe", x.statusCode, q.socket?.remoteAddress); x.resume(); r(); }); q.on("error", (e) => { console.log("probe failed", e.code, e.message); r(); }); }); say(version().startsWith("0.9.1"), "starts on 0.9.1", version());
   fs.mkdirSync(data, { recursive: true });
   const quiet = mode !== "old";
-  fs.writeFileSync(path.join(data, "preferences.json"), JSON.stringify({ onboarded: true, automaticUpdates: true, provider: "custom", customBaseUrl: "http://127.0.0.1:8765/v1", models: { custom: "made-up" }, reviewMode: "all", voice: false, ...(quiet ? { asksLess: true } : {}) }));
+  fs.writeFileSync(path.join(data, "preferences.json"), JSON.stringify({ onboarded: true, automaticUpdates: quiet, provider: "custom", customBaseUrl: "http://127.0.0.1:8765/v1", models: { custom: "made-up" }, reviewMode: "all", voice: false, asksLess: true }));
   let bar = await start(); await loaded(bar); await wait(3000);
   if (!quiet) {
     bar('sky.invoke("checkUpdates")');
-    say(await until(async () => /0\.9\.1 is available/.test(await sheet(bar)), 20000), "0.9.0 offers 0.9.1", JSON.stringify(await sheet(bar)));
+    say(await until(async () => /0\.9\.2 is available/.test(await sheet(bar)), 20000), "0.9.1 offers 0.9.2", JSON.stringify(await sheet(bar)));
     await bar('$("sheet").querySelector(".pri").click();1');
     say(await until(async () => /is ready/.test(await sheet(bar)), 180000), "downloads and checks it", JSON.stringify(await sheet(bar)));
     bar('$("sheet").querySelector(".pri").click();1');
-    say(await until(() => version().startsWith("0.9.1"), 150000), "installs it", version());
+    say(await until(() => version().startsWith("0.9.2"), 150000), "installs it", version());
     say(await until(running, 60000), "opens again by itself");
-    await wait(6000); prefsAfter = prefs(); console.log("INFO it was told on reopening:", prefsAfter.asksLess === true); await kill();
+    await wait(6000); await kill();
   } else {
     const round = async (pause) => {
       const ready = await until(async () => /is ready/.test(await sheet(bar)), 240000);
       say(ready, "downloads by itself and says so", JSON.stringify(await sheet(bar)));
-      say(running() && version().startsWith("0.9.0"), "doesn't restart by itself", version());
+      say(running() && version().startsWith("0.9.1"), "doesn't restart by itself", version());
       await bar('$("sheet").querySelector(".sec").click();1'); await wait(pause);
       if (mac) execFileSync("osascript", ["-e", 'quit app "Opensky"']);
       else {
@@ -60,21 +60,19 @@ const until = async (f, ms) => { for (const end = Date.now() + ms; Date.now() < 
       }
     };
     if (mode === "quick") {
-      await round(0); const at = await until(() => version().startsWith("0.9.1"), 40000);
+      await round(0); const at = await until(() => version().startsWith("0.9.2"), 40000);
       console.log("INFO quick quit installed:", at, version());
       if (!at) { say(!running(), "closed"); bar = await start(); await loaded(bar); await round(20000); }
     } else await round(20000);
-    say(await until(() => version().startsWith("0.9.1"), 150000), "installs when it quits", version());
+    say(await until(() => version().startsWith("0.9.2"), 150000), "installs when it quits", version());
     await wait(8000); say(!running(), "stays closed after that"); await kill();
   }
   bar = await start(); await loaded(bar); await wait(4000);
-  const told = prefsAfter.asksLess === true, first = await sheet(bar), level = JSON.parse(await bar("JSON.stringify([prefs.reviewMode, prefs.version])"));
-  console.log("INFO state", await bar("JSON.stringify({settled,offered:!!offered,voice,busy,starting:String(starting),mode,settings:$('settings').hidden,sheet:$('sheet').hidden,input:input.value,vis:document.visibilityState,login:prefs.startedAtLogin,auto:prefs.autoListen,mic:prefs.permissions.mic,onb:prefs.onboarded})"), JSON.stringify(prefs()));
-  for (let i = 0; i < 12 && !quiet && !told; i++) { const t = await sheet(bar); if (t) { console.log("INFO message after", i * 2, "s more"); break; } await wait(2000); }
-  console.log("INFO state later", await bar("JSON.stringify({offered:!!offered,voice,starting:String(starting),mode,vis:document.visibilityState})"));
-  say(level[1] === "0.9.1", "0.9.1 runs", JSON.stringify(level));
-  if (!quiet) { say(level[0] === "matters" && told !== /asks less now/.test(first), "moves to Only when it matters and says so", JSON.stringify(first)); if (first) await bar('$("sheet").querySelector(".pri").click();1'); await wait(600); say(prefs().asksLess === true && prefs().reviewMode === "matters", "says it once", JSON.stringify([prefs().asksLess, prefs().reviewMode])); await bar('sky.invoke("set","reviewMode","all").then(()=>1)'); }
+  const first = await sheet(bar), level = JSON.parse(await bar("JSON.stringify([prefs.reviewMode, prefs.version])"));
+  say(level[1] === "0.9.2", "0.9.2 runs", JSON.stringify(level));
+  say(level[0] === "all" && !/asks less/.test(first), "keeps the level somebody chose", JSON.stringify([level, first]));
+  say(prefs().provider === "custom" && prefs().onboarded === true, "keeps the AI that was set up", JSON.stringify(prefs()).slice(0, 300));
   await kill(); bar = await start(); await loaded(bar); await wait(4000);
-  say((await bar("prefs.reviewMode")) === "all" && !/asks less/.test(await sheet(bar)), "keeps the level somebody chose", await bar("prefs.reviewMode"));
+  say((await bar("prefs.reviewMode")) === "all" && (await bar("prefs.version")) === "0.9.2", "still 0.9.2 after another start", await bar("prefs.reviewMode"));
   await kill(); console.log("requests", [...new Set(log)].join(" ")); console.log(failed ? failed + " FAILED " + errors.slice(-1500) : "ALL PASSED"); process.exit(failed ? 1 : 0);
 })().catch(async (e) => { console.log("FAIL", e.message, "\nrequests", log.join(" "), errors.slice(-1500)); await kill(); process.exit(1); });
